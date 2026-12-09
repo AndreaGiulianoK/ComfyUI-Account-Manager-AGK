@@ -21,7 +21,11 @@ import json
 import time
 from pathlib import Path
 
-from comfy_execution.checkpoint import current_checkpoint
+try:
+    from comfy_execution.checkpoint import current_checkpoint
+except ImportError:
+    def current_checkpoint():
+        return None
 from comfy_execution.graph import ExecutionBlocker
 from comfy_execution.utils import get_executing_context
 
