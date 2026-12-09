@@ -38,6 +38,9 @@ HISTORY_MAX_ITEMS = _non_negative_int("history_max_items")
 DATABASE_VACUUM = config.get("database_vacuum", False)
 if not isinstance(DATABASE_VACUUM, bool):
     raise ValueError("database_vacuum must be a boolean in config.json")
+HISTORY_ASSETS_CLEANUP = config.get("history_assets_cleanup", False)
+if not isinstance(HISTORY_ASSETS_CLEANUP, bool):
+    raise ValueError("history_assets_cleanup must be a boolean in config.json")
 
 SECRET_KEY = os.getenv(config.get("secret_key_env", "SECRET_KEY"))
 SECRET_KEY_FILE = os.path.join(EXT_PATH, config.get("secret_key_file", "secret_key.txt"))

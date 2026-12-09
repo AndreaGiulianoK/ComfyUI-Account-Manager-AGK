@@ -5,6 +5,7 @@
     "history_db": "history.sqlite3",
     "history_max_items": 200,
     "persist_history_assets": false,
+    "history_assets_cleanup": false,
     "distributed_queue_enabled": true,
     "scheduler_db": "scheduler.sqlite3",
     "scheduler_retention_days": 30,

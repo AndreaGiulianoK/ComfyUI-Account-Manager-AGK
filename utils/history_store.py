@@ -174,6 +174,10 @@ class HistoryStore:
             (max_items,),
         ).rowcount
 
+    def prompt_ids(self) -> set:
+        with closing(self._connect()) as connection:
+            return {row[0] for row in connection.execute("SELECT prompt_id FROM history")}
+
     def trim(self, max_items: int) -> int:
         with closing(self._connect()) as connection:
             with connection:

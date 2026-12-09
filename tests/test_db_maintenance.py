@@ -9,7 +9,7 @@ from contextlib import closing
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1] / "utils"))
 
-from db_maintenance import DAY, prune_scheduler_jobs, vacuum_if_fragmented  # noqa: E402
+from db_maintenance import DAY, prune_history_assets, prune_scheduler_jobs, vacuum_if_fragmented  # noqa: E402
 from history_store import HistoryStore  # noqa: E402
 from scheduler_store import SchedulerStore  # noqa: E402
 
@@ -105,6 +105,43 @@ class HistoryTrimTests(unittest.TestCase):
                 store.save(f"p{index}", {"user_id": "u", "prompt": [0, f"p{index}", {}, {}, []]}, 100)
             self.assertEqual(store.trim(2), 3)
             self.assertEqual(list(store.load(100)), ["p3", "p4"])
+
+
+class HistoryAssetsCleanupTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.output = os.path.join(self.tmp.name, "output")
+        self.scheduler = os.path.join(self.tmp.name, "scheduler.sqlite3")
+        SchedulerStore(self.scheduler).upsert_asset(
+            "asset-gone", "u", "gone", 0, {"subfolder": "alice/history_assets/gone", "filename": "a.png"}
+        )
+        SchedulerStore(self.scheduler).upsert_asset(
+            "asset-output", "u", "gone", 0, {"subfolder": "alice", "filename": "b.png"}
+        )
+        for prompt_id, age in (("kept", 7200), ("gone", 7200), ("fresh", 60)):
+            folder = os.path.join(self.output, "alice", "history_assets", prompt_id)
+            os.makedirs(folder)
+            pathlib.Path(folder, "a.png").write_bytes(b"x")
+            os.utime(folder, (NOW - age, NOW - age))
+        pathlib.Path(self.output, "alice", "b.png").write_bytes(b"x")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_removes_only_old_folders_without_history(self):
+        forgotten = []
+        removed = prune_history_assets(
+            self.output, {"kept"}, self.scheduler, now=NOW, forget_assets=forgotten.extend
+        )
+
+        self.assertEqual(removed, 1)
+        assets = pathlib.Path(self.output, "alice", "history_assets")
+        self.assertEqual(sorted(p.name for p in assets.iterdir()), ["fresh", "kept"])
+        self.assertTrue(pathlib.Path(self.output, "alice", "b.png").exists())
+        self.assertEqual(forgotten, [str(assets / "gone" / "a.png")])
+        with closing(sqlite3.connect(self.scheduler)) as db:
+            ids = {row[0] for row in db.execute("SELECT asset_id FROM scheduler_assets")}
+        self.assertEqual(ids, {"asset-output"})
 
 
 if __name__ == "__main__":

@@ -115,6 +115,8 @@ db_maintenance = DatabaseMaintenance(
     history_max_items=access_control.history_max_items if HISTORY_MAX_ITEMS else 0,
     retention_days=SCHEDULER_RETENTION_DAYS,
     vacuum=DATABASE_VACUUM,
+    output_root=folder_paths.get_output_directory(),
+    history_assets_cleanup=HISTORY_ASSETS_CLEANUP,
     lock_path=os.path.join(os.path.dirname(__file__), "database_maintenance.lock"),
 )
 db_maintenance.start()
