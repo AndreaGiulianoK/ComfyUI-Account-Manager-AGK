@@ -488,8 +488,30 @@ move the backup back to its original name.
 <a id="update"></a>
 ## ⬆️ Update
 
-Use **Update** in ComfyUI Manager, then restart ComfyUI. The Manager runs
-`git pull` from this repository.
+This fork is not in the ComfyUI Manager catalog or in the Comfy Registry, so
+the **Custom Nodes Manager** list does not show it, not even under
+*Installed*. The Manager still detects the Git checkout and can update it.
+Use one of these methods, then restart ComfyUI:
+
+- 🖱️ **Update All** in ComfyUI Manager: it also runs `git pull` on Git
+  installs that are not in the catalog, including this fork.
+- ⌨️ ComfyUI Manager CLI, to update only this extension:
+
+  ```bash
+  cd ComfyUI/custom_nodes/comfyui-manager
+  python cm-cli.py update ComfyUI-Account-Manager-AGK
+  ```
+
+- 🔧 Plain Git:
+
+  ```bash
+  cd ComfyUI/custom_nodes/ComfyUI-Account-Manager-AGK
+  git pull --ff-only
+  ```
+
+> [!NOTE]
+> The catalog entry *ComfyUI-Account-Manager* is the original extension
+> (`magicwang1111`), not this fork. Do not install it next to the fork.
 
 > [!WARNING]
 > Do not edit tracked files inside `custom_nodes`, otherwise the pull can fail.
