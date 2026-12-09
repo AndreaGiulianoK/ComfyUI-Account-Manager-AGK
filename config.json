@@ -3,6 +3,7 @@
     "secret_key_file": "secret_key.txt",
     "users_db": "users_db.json",
     "history_db": "history.sqlite3",
+    "persist_history_assets": false,
     "distributed_queue_enabled": true,
     "scheduler_db": "scheduler.sqlite3",
     "max_concurrent_jobs_per_user": 6,
@@ -39,8 +40,8 @@
     "whitelist": "whitelist.txt",
     "blacklist": "blacklist.txt",
     "blacklist_after_attempts": 0,
-    "free_memory_on_logout": false,
+    "free_memory_on_logout": true,
     "force_https": false,
     "separate_users": true,
-    "manager_admin_only": true
+    "manager_admin_only": false
 }

@@ -21,6 +21,10 @@ def load_config(file_path: str) -> Dict[str, Any]:
 
 config = load_config(CONFIG_FILE)
 
+PERSIST_HISTORY_ASSETS = config.get("persist_history_assets", True)
+if not isinstance(PERSIST_HISTORY_ASSETS, bool):
+    raise ValueError("persist_history_assets must be a boolean in config.json")
+
 SECRET_KEY = os.getenv(config.get("secret_key_env", "SECRET_KEY"))
 SECRET_KEY_FILE = os.path.join(EXT_PATH, config.get("secret_key_file", "secret_key.txt"))
 

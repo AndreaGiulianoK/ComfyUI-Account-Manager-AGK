@@ -15,7 +15,7 @@ from server import PromptServer
 from execution import PromptQueue, MAXIMUM_HISTORY_SIZE
 
 from .users_db import UsersDB
-from .config import INSTANCE_LOG_FILE
+from .config import INSTANCE_LOG_FILE, PERSIST_HISTORY_ASSETS
 from .history_assets import iter_temp_references, persist_temp_assets
 from .history_store import HistoryStore
 from .scheduler_store import SchedulerStore, WorkerHeartbeat, is_sqlite_busy
@@ -126,14 +126,10 @@ class AccessControl:
         _, user = self.users_db.get_user(user_id=user_id)
         return user.get("username") or user_id
 
-    @staticmethod
-    def _get_timeline_slug() -> str:
-        return datetime.now().strftime("%Y-%m-%d")
-
     def _get_user_path_prefix(self, user_id: str = None) -> str:
         """Build the user-visible folder prefix for newly generated files."""
         user_id = user_id or self.get_current_user_id()
-        return f"{self._get_timeline_slug()}/{self._get_user_slug(user_id)}"
+        return self._get_user_slug(user_id)
 
     def _is_current_user_prefix(self, path_prefix: str, user_id: str = None) -> bool:
         user_id = user_id or self.get_current_user_id()
@@ -145,8 +141,18 @@ class AccessControl:
         if normalized == current_prefix or normalized.startswith(f"{current_prefix}/"):
             return True
 
-        # Backward compatibility for files generated before the timeline/username layout.
-        return normalized == user_id or normalized.startswith(f"{user_id}/")
+        if normalized == user_id or normalized.startswith(f"{user_id}/"):
+            return True
+
+        # Keep saved workflows using the former date/username layout working.
+        parts = normalized.split("/")
+        if len(parts) < 2 or parts[1] != self._get_user_slug(user_id):
+            return False
+        try:
+            datetime.strptime(parts[0], "%Y-%m-%d")
+        except ValueError:
+            return False
+        return True
 
     def _can_access_output_subfolder(
         self, subfolder: str, current_user_id: str = None
@@ -165,6 +171,9 @@ class AccessControl:
             return True
 
         username = self._get_user_slug(current_user_id)
+        if normalized == username or normalized.startswith(f"{username}/"):
+            return True
+
         parts = normalized.split("/")
         return len(parts) >= 2 and parts[1] == username
 
@@ -566,7 +575,7 @@ class AccessControl:
             logger.exception("Failed to index distributed assets for %s", prompt_id)
 
     def _persist_history_assets(self, prompt_id: str, user_id: str) -> None:
-        if not user_id:
+        if not PERSIST_HISTORY_ASSETS or not user_id:
             return
         try:
             destination_subfolder = (

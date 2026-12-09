@@ -31,7 +31,10 @@ from .utils.delivery_retry import DOWNLOAD_NODE_CLASSES, DeliveryRetry, make_ret
 from .utils import async_video
 from .utils.wan_workflow import WorkflowDispatcher
 from .utils.checkpoint_storage import CheckpointStorage, GIB
-from comfy_execution.checkpoint import register_checkpoint_factory
+try:
+    from comfy_execution.checkpoint import register_checkpoint_factory
+except ImportError:
+    register_checkpoint_factory = None
 
 instance = PromptServer.instance
 app = instance.app
@@ -195,7 +198,12 @@ if scheduler:
 
         routes.post('/account_manager/delivery-retry/{prompt_id}')(make_retry_handler(
             delivery_retry, access_control.is_admin_user, instance.queue_updated))
-    register_checkpoint_factory(dispatcher.checkpoint)
+    if register_checkpoint_factory:
+        register_checkpoint_factory(dispatcher.checkpoint)
+    else:
+        logging.warning(
+            'ComfyUI core has no comfy_execution.checkpoint: workflow pause/resume disabled.'
+        )
 access_control.sync_comfy_users()
 
 api_recovery = None
