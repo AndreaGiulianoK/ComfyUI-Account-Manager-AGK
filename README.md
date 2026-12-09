@@ -216,14 +216,6 @@ Results are written to the ComfyUI log, for example
 > and the `history_assets` folders before enabling these options for the first
 > time on an existing installation.
 
-<a id="maintenance-results"></a>
-### 📊 Results on a real installation
-
-| Database | Before | After | Settings |
-| --- | --- | --- | --- |
-| `scheduler.sqlite3` | 351 MB | 210 MB | `scheduler_retention_days: 30`, `database_vacuum: true` |
-| `history.sqlite3` | 48 MB | 23 MB | `history_max_items: 100`, `database_vacuum: true` |
-
 Code: `utils/db_maintenance.py`, `utils/history_store.py`,
 `utils/access_control.py`. Tests: `tests/test_db_maintenance.py`.
 
