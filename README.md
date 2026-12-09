@@ -228,8 +228,8 @@ Code: `utils/db_maintenance.py`, `utils/history_store.py`,
 ### 🧷 ComfyUI builds without workflow checkpoints
 
 The `comfy_execution.checkpoint` module is not available in every ComfyUI
-release. Its import in `account_manager.py` and `utils/agent_workflow.py` is
-optional:
+release. Its import in `account_manager.py`, `utils/agent_workflow.py`, and
+`utils/wan_workflow.py` is optional:
 
 - ✅ If the module exists, the workflow dispatcher is registered and workflow
   pause/resume works normally.
