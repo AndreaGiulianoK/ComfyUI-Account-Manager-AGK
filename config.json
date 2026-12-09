@@ -3,9 +3,12 @@
     "secret_key_file": "secret_key.txt",
     "users_db": "users_db.json",
     "history_db": "history.sqlite3",
+    "history_max_items": 200,
     "persist_history_assets": false,
     "distributed_queue_enabled": true,
     "scheduler_db": "scheduler.sqlite3",
+    "scheduler_retention_days": 30,
+    "database_vacuum": true,
     "max_concurrent_jobs_per_user": 6,
     "admin_concurrency_limit": 0,
     "resource_concurrency_limits": {

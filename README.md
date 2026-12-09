@@ -69,6 +69,52 @@ now optional:
   `ComfyUI core has no comfy_execution.checkpoint: workflow pause/resume
   disabled.`, and disables only pause/resume.
 
+### Database retention and compaction
+
+The original extension never removes finished jobs from `scheduler.sqlite3`.
+With the distributed queue, every submitted prompt stores its full workflow
+(often around 100 KB), so the file grows with every generation. History entries
+in `history.sqlite3` also contain the full workflow (often around 250 KB each)
+and are kept up to ComfyUI's limit of 10,000. SQLite does not shrink a file
+when rows are deleted: freed space is only reused.
+
+Three options, all disabled by default, add periodic maintenance:
+
+- `scheduler_retention_days` deletes finished jobs (`completed`, `failed`,
+  `cancelled`, `worker_lost`) older than the given number of days, together
+  with their saved job logs and API call logs. Jobs that are queued, running,
+  or waiting are never deleted, nor are jobs still needed by API task recovery,
+  delivery retry, cloud upload, or disk accounting. Asset ownership records are
+  kept, so users keep access to their outputs. Old jobs lose only their stored
+  details (`job-logs`, admin monitor details).
+- `history_max_items` lowers the number of history entries kept in memory and
+  in `history.sqlite3`. The oldest entries are removed first. Output files are
+  not deleted.
+- `database_vacuum` runs SQLite `VACUUM` to shrink a file when at least 25% of
+  it (and at least 16 MB) is free space. On the scheduler it runs only when no
+  job is queued or running (a `running` row without a heartbeat for 10 minutes
+  is considered a leftover of a dead worker). Writers wait during the vacuum,
+  which takes about a second on a 350 MB file.
+
+Maintenance runs in a background thread 2 minutes after ComfyUI starts and then
+every 24 hours. With multiple ComfyUI instances a lock file
+(`database_maintenance.lock`) ensures that only one instance runs it at a time.
+Results are written to the ComfyUI log.
+
+Example on a real installation: with `scheduler_retention_days: 30` the
+scheduler went from 351 MB to 210 MB; with `history_max_items: 100` the history
+went from 48 MB to 23 MB.
+
+Implementation: `utils/db_maintenance.py`, `utils/history_store.py`, and
+`utils/access_control.py`. Tests: `tests/test_db_maintenance.py`.
+
+### Compatibility with aiohttp 3.14
+
+aiohttp 3.14 removed `aiohttp.streams.AsyncStreamReaderMixin`, which the upload
+monitor used, and the extension failed to load. `utils/upload_monitor.py` now
+uses an equivalent local implementation when the class is missing, and keeps
+using the original class on older aiohttp versions.
+
 ### Fork identity
 
 `pyproject.toml` uses the package name `comfyui-account-manager-agk`, its own
@@ -82,14 +128,17 @@ original extension and this fork at the same time.
 Settings are read from `config.json` in the extension folder. Restart ComfyUI
 after every change; with multiple ComfyUI instances, restart all of them.
 
-### New option
+### New options
 
 | Option | Type | Default | Purpose |
 | --- | --- | --- | --- |
 | `persist_history_assets` | boolean | `true` | Preserve temporary media referenced by job history in `history_assets` (`true`) or skip it to save disk space (`false`). |
+| `scheduler_retention_days` | integer | `0` (disabled) | Delete finished scheduler jobs older than this number of days. |
+| `history_max_items` | integer | `0` (ComfyUI limit, 10,000) | Maximum number of history entries; values above 10,000 have no effect. |
+| `database_vacuum` | boolean | `false` | Periodically shrink the scheduler and history databases when they contain a lot of free space. |
 
-Use a JSON boolean without quotes. Any other value (for example `"false"`)
-stops the extension at startup with
+Use JSON booleans and integers without quotes. Invalid values (for example
+`"false"` or `-1`) stop the extension at startup with an error such as
 `persist_history_assets must be a boolean in config.json`.
 
 ### Values changed in the shipped `config.json`
@@ -97,6 +146,9 @@ stops the extension at startup with
 | Option | Value | Purpose |
 | --- | --- | --- |
 | `persist_history_assets` | `false` | Avoid duplicate media files in user output folders. |
+| `scheduler_retention_days` | `30` | Keep one month of finished jobs. |
+| `history_max_items` | `200` | Keep the history database around 50 MB. |
+| `database_vacuum` | `true` | Return space freed by the two options above to the disk. |
 | `free_memory_on_logout` | `true` | Allow logout requests to free memory and unload models. |
 | `manager_admin_only` | `false` | Allow non-admin users to open ComfyUI Manager. |
 
@@ -116,7 +168,11 @@ Relevant excerpt:
 ```json
 {
   "history_db": "history.sqlite3",
+  "history_max_items": 200,
   "persist_history_assets": false,
+  "scheduler_db": "scheduler.sqlite3",
+  "scheduler_retention_days": 30,
+  "database_vacuum": true,
   "free_memory_on_logout": true,
   "separate_users": true,
   "manager_admin_only": false

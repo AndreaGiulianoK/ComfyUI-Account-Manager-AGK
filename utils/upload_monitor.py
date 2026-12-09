@@ -164,7 +164,20 @@ def diagnose(row, config):
     return result
 
 
-class ObservedStream(streams.AsyncStreamReaderMixin):
+if hasattr(streams, 'AsyncStreamReaderMixin'):
+    _StreamIterMixin = streams.AsyncStreamReaderMixin
+else:
+    # aiohttp >= 3.14 moved these iterators into StreamReader; route them through our reads.
+    class _StreamIterMixin:
+        def __aiter__(self): return streams.AsyncStreamIterator(self.readline)
+        def iter_chunked(self, n):
+            if hasattr(self.source, 'set_read_chunk_size'): self.source.set_read_chunk_size(n)
+            return streams.AsyncStreamIterator(lambda: self.read(n))
+        def iter_any(self): return streams.AsyncStreamIterator(self.readany)
+        def iter_chunks(self): return streams.ChunkTupleAsyncStreamIterator(self)
+
+
+class ObservedStream(_StreamIterMixin):
     """Delegate each read exactly once; preserve backpressure and unread accounting."""
     def __init__(self, source, upload, guard):
         self.source, self.upload, self.guard = source, upload, guard

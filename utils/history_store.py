@@ -157,18 +157,27 @@ class HistoryStore:
                     """,
                     (prompt_id, owner_id, data),
                 )
-                connection.execute(
-                    """
-                    DELETE FROM history
-                    WHERE sequence IN (
-                        SELECT sequence
-                        FROM history
-                        ORDER BY sequence DESC
-                        LIMIT -1 OFFSET ?
-                    )
-                    """,
-                    (max_items,),
-                )
+                self._trim(connection, max_items)
+
+    @staticmethod
+    def _trim(connection, max_items: int) -> int:
+        return connection.execute(
+            """
+            DELETE FROM history
+            WHERE sequence IN (
+                SELECT sequence
+                FROM history
+                ORDER BY sequence DESC
+                LIMIT -1 OFFSET ?
+            )
+            """,
+            (max_items,),
+        ).rowcount
+
+    def trim(self, max_items: int) -> int:
+        with closing(self._connect()) as connection:
+            with connection:
+                return self._trim(connection, max_items)
 
     def delete(self, prompt_id: str) -> None:
         with closing(self._connect()) as connection:

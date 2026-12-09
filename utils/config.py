@@ -25,6 +25,20 @@ PERSIST_HISTORY_ASSETS = config.get("persist_history_assets", True)
 if not isinstance(PERSIST_HISTORY_ASSETS, bool):
     raise ValueError("persist_history_assets must be a boolean in config.json")
 
+
+def _non_negative_int(name: str) -> int:
+    value = config.get(name, 0)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer in config.json")
+    return value
+
+
+SCHEDULER_RETENTION_DAYS = _non_negative_int("scheduler_retention_days")
+HISTORY_MAX_ITEMS = _non_negative_int("history_max_items")
+DATABASE_VACUUM = config.get("database_vacuum", False)
+if not isinstance(DATABASE_VACUUM, bool):
+    raise ValueError("database_vacuum must be a boolean in config.json")
+
 SECRET_KEY = os.getenv(config.get("secret_key_env", "SECRET_KEY"))
 SECRET_KEY_FILE = os.path.join(EXT_PATH, config.get("secret_key_file", "secret_key.txt"))
 

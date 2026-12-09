@@ -22,6 +22,7 @@ from .utils.port_leases import PortLeases, DEFAULTS as ACCESS_DEFAULTS
 from .utils.upload_monitor import UploadMonitor
 from .utils.api_recovery import ApiRecoveryManager
 from .utils.history_store import HistoryStore
+from .utils.db_maintenance import DatabaseMaintenance
 from .utils.task_sessions import TaskSessions
 from .utils.agent_tasks import AgentTaskStore
 from .utils.agent_task_routes import AgentTaskRoutes
@@ -108,6 +109,15 @@ access_control = AccessControl(
 jwt_auth = JWTAuth(
     users_db, access_control, logger, SECRET_KEY, TOKEN_EXPIRE_MINUTES, TOKEN_ALGORITHM
 )
+db_maintenance = DatabaseMaintenance(
+    scheduler_path=SCHEDULER_FILE if scheduler else None,
+    history_store=HistoryStore(HISTORY_FILE),
+    history_max_items=access_control.history_max_items if HISTORY_MAX_ITEMS else 0,
+    retention_days=SCHEDULER_RETENTION_DAYS,
+    vacuum=DATABASE_VACUUM,
+    lock_path=os.path.join(os.path.dirname(__file__), "database_maintenance.lock"),
+)
+db_maintenance.start()
 jwt_auth.task_sessions = TaskSessions(instance, users_db, jwt_auth, scheduler)
 
 

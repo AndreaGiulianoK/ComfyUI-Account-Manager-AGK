@@ -15,7 +15,7 @@ from server import PromptServer
 from execution import PromptQueue, MAXIMUM_HISTORY_SIZE
 
 from .users_db import UsersDB
-from .config import INSTANCE_LOG_FILE, PERSIST_HISTORY_ASSETS
+from .config import INSTANCE_LOG_FILE, PERSIST_HISTORY_ASSETS, HISTORY_MAX_ITEMS
 from .history_assets import iter_temp_references, persist_temp_assets
 from .history_store import HistoryStore
 from .scheduler_store import SchedulerStore, WorkerHeartbeat, is_sqlite_busy
@@ -26,6 +26,9 @@ logger = logging.getLogger("ComfyUI-Account-Manager")
 
 
 class AccessControl:
+    # history_max_items in config.json can only lower ComfyUI's own limit.
+    history_max_items = min(HISTORY_MAX_ITEMS or MAXIMUM_HISTORY_SIZE, MAXIMUM_HISTORY_SIZE)
+
     def __init__(
         self,
         users_db: UsersDB,
@@ -468,7 +471,7 @@ class AccessControl:
                 if not succeeded:
                     self.agent_workflow.cancel_staged(prompt[1])
 
-            if len(self.__prompt_queue.history) >= MAXIMUM_HISTORY_SIZE:
+            while self.__prompt_queue.history and len(self.__prompt_queue.history) >= self.history_max_items:
                 self.__prompt_queue.history.pop(next(iter(self.__prompt_queue.history)))
 
             status_dict: Optional[dict] = None
@@ -691,7 +694,7 @@ class AccessControl:
             self.__history_store.save(
                 prompt_id,
                 self.__prompt_queue.history[prompt_id],
-                MAXIMUM_HISTORY_SIZE,
+                self.history_max_items,
             )
         except Exception:
             logger.exception("Failed to persist history item %s", prompt_id)
@@ -700,7 +703,7 @@ class AccessControl:
         if not self.__history_store:
             return
         try:
-            persisted = self.__history_store.load(MAXIMUM_HISTORY_SIZE)
+            persisted = self.__history_store.load(self.history_max_items)
             persisted.update(self.__prompt_queue.history)
             self.__prompt_queue.history = persisted
         except Exception:
