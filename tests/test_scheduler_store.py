@@ -286,6 +286,28 @@ class SchedulerStoreTests(unittest.TestCase):
         self.assertEqual([], lost)
         self.assertEqual("running", self.store.get_job("young")["status"])
 
+    def test_worker_start_reaps_silent_orphans_and_wakes_for_queued_jobs(self):
+        self.store.register_worker(8180, 100)
+        self.store.enqueue(queue_item(0, "orphan"), "user-a", 8180)
+        self.assertIsNotNone(self.store.claim(8180, 100))
+        self.store.enqueue(queue_item(1, "waiting"), "user-a", 8180)
+        # Silent for two minutes: well inside the 600 s periodic grace.
+        with closing(self.store._connect()) as connection:
+            connection.execute("UPDATE scheduler_workers SET active_prompt_id = NULL")
+            connection.execute(
+                "UPDATE scheduler_jobs SET heartbeat_at = ? WHERE prompt_id = 'orphan'",
+                (time.time() - 120,),
+            )
+        woken = []
+        heartbeat = scheduler_store.WorkerHeartbeat(self.store, 8181, 5, 60)
+        heartbeat.wake = lambda: woken.append(True)
+
+        heartbeat.start()
+        heartbeat.stop()
+
+        self.assertEqual(WORKER_LOST, self.store.get_job("orphan")["status"])
+        self.assertEqual([True], woken)
+
     def test_cancel_only_affects_visible_queued_job(self):
         self.store.enqueue(queue_item(1, "a"), "user-a", 8180)
         self.assertFalse(self.store.cancel("a", "user-b", admin=False))

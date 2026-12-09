@@ -448,6 +448,18 @@ class SchedulerStore:
                 raise
         return lost
 
+    def reap_orphaned_jobs(self, grace_seconds: float) -> list[str]:
+        """Startup cleanup: close orphaned RUNNING jobs after a short grace."""
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                reaped = self._reap_orphaned_jobs(connection, time.time(), grace_seconds)
+                connection.execute("COMMIT")
+            except Exception:
+                connection.execute("ROLLBACK")
+                raise
+        return reaped
+
     def _reap_orphaned_jobs(self, connection, now: float, grace_seconds: float = 600) -> list[str]:
         """Close RUNNING jobs that no worker claims any more.
 
@@ -1064,6 +1076,12 @@ class SchedulerStore:
             ).fetchone()
         return dict(row) if row else None
 
+    def has_queued_jobs(self) -> bool:
+        with closing(self._connect()) as connection:
+            return connection.execute(
+                "SELECT 1 FROM scheduler_jobs WHERE status = ? LIMIT 1", (QUEUED,)
+            ).fetchone() is not None
+
 
 class WorkerHeartbeat:
     def __init__(
@@ -1080,6 +1098,9 @@ class WorkerHeartbeat:
         self.stale_seconds = max(self.interval_seconds * 2, int(stale_seconds))
         self.resource_class = str(resource_class or "default")
         self.pid = os.getpid()
+        # Called after each heartbeat while jobs are queued: idle ComfyUI
+        # workers sleep until their queue reports a change.
+        self.wake = None
         self._stop = threading.Event()
         self._thread = threading.Thread(
             target=self._run,
@@ -1089,7 +1110,21 @@ class WorkerHeartbeat:
 
     def start(self) -> None:
         self.store.register_worker(self.port, self.pid, self.resource_class)
+        self._startup_cleanup()
         self._thread.start()
+
+    def _startup_cleanup(self) -> None:
+        # Live workers refresh heartbeat_at every interval, so after a restart a
+        # RUNNING job silent for stale_seconds cannot be alive anywhere.
+        try:
+            self.store.heartbeat(
+                self.port, self.pid, self.stale_seconds, self.resource_class
+            )
+            self.store.reap_orphaned_jobs(self.stale_seconds)
+            if self.wake is not None and self.store.has_queued_jobs():
+                self.wake()
+        except Exception:
+            pass
 
     def stop(self) -> None:
         self._stop.set()
@@ -1103,6 +1138,8 @@ class WorkerHeartbeat:
                     self.stale_seconds,
                     self.resource_class,
                 )
+                if self.wake is not None and self.store.has_queued_jobs():
+                    self.wake()
             except Exception:
                 # The queue operations surface database failures to ComfyUI;
                 # heartbeat errors remain retryable and must not kill the worker.

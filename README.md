@@ -59,6 +59,8 @@ it introduces, and how to install, migrate, and update it.
 **🧩 Compatibility**
 
 - [ComfyUI builds without workflow checkpoints](#checkpoint-compatibility).
+- [Queued jobs start immediately on newer ComfyUI](#queue-wakeup), with a
+  startup cleanup of jobs left running by a dead process.
 - [aiohttp 3.14](#aiohttp-compatibility).
 - [Own fork identity for ComfyUI Manager](#fork-identity).
 
@@ -236,6 +238,32 @@ release. Its import in `account_manager.py`, `utils/agent_workflow.py`, and
 - ⚠️ If it is missing, the extension still starts, logs
   `ComfyUI core has no comfy_execution.checkpoint: workflow pause/resume
   disabled.`, and disables only pause/resume.
+
+<a id="queue-wakeup"></a>
+### ⏰ Queued jobs stuck as pending
+
+Newer ComfyUI releases no longer poll the queue: when idle, the prompt worker
+sleeps until the queue signals a change, and otherwise wakes up only every
+1000 seconds. The shared scheduler queue did not send that signal, so a job
+could stay **pending** for up to about 16 minutes. The fork now:
+
+- 🔔 wakes the ComfyUI worker on every enqueue;
+- 🔁 wakes it again at each heartbeat (`worker_heartbeat_seconds`) while the
+  scheduler holds queued jobs, so jobs added by other instances or by recovery
+  start too;
+- 🧹 at startup, runs the heartbeat check at once and closes as `worker_lost`
+  any `running` job that no live worker owns and that has been silent for
+  longer than the stale timeout, instead of waiting the usual 10 minutes.
+  Jobs owned by a live instance are never touched.
+
+Older ComfyUI releases, which poll the queue, are not affected by the extra
+signal.
+
+> [!NOTE]
+> `scheduler.sqlite3`, its `-wal` file, and `scheduler.sqlite3.recovery.lock`
+> change every few seconds even when nothing runs. This is expected: the
+> worker heartbeat writes to the database every `worker_heartbeat_seconds`, and
+> the API result recovery thread takes the lock every 5 seconds.
 
 <a id="aiohttp-compatibility"></a>
 ### 🌐 aiohttp 3.14

@@ -81,7 +81,14 @@ class AccessControl:
                 stale_seconds,
                 self.worker_resource_class,
             )
+            self._worker_heartbeat.wake = self._wake_prompt_worker
             self._worker_heartbeat.start()
+
+    def _wake_prompt_worker(self) -> None:
+        # Newer ComfyUI workers wait on on_change() instead of polling the queue.
+        on_change = getattr(self.__prompt_queue, "on_change", None)
+        if callable(on_change):
+            on_change()
 
     @property
     def folder_paths(self) -> tuple:
@@ -384,6 +391,7 @@ class AccessControl:
             self.server.queue_updated()
             with self.__prompt_queue.not_empty:
                 self.__prompt_queue.not_empty.notify_all()
+            self._wake_prompt_worker()
             return
 
         wrapped_item = self._wrap_queue_item(item)
